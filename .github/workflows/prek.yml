@@ -11,10 +11,10 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - uses: cachix/install-nix-action@v31
+      - uses: https://github.com/cachix/install-nix-action@v31
 
       # Optional binary cache; drop this step if you don't use cachix.
-      - uses: cachix/cachix-action@v17
+      - uses: https://github.com/cachix/cachix-action@v17
         with:
           name: devenv
 
