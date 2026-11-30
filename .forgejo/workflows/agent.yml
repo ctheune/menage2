@@ -6,9 +6,14 @@ on:
     inputs:
       issue:
         description: Issue number
+        type: string
         required: true
       model:
         description: "claude or qwen"
+        type: choice
+        options:
+          - claude
+          - qwen
         default: claude
 
 concurrency:
