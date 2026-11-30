@@ -1,0 +1,45 @@
+#!/usr/bin/env bash
+# Tiny Forgejo helper for the agent. Needs FORGE, REPO, TOKEN, ISSUE in the environment.
+set -euo pipefail
+
+api() {
+  curl -fsS -H "Authorization: token $TOKEN" -H "Content-Type: application/json" \
+    "$FORGE/api/v1/repos/$REPO${1:+/$1}" "${@:2}"
+}
+branch="agent/issue-$ISSUE"
+find_pr() {
+  api "pulls?state=open&limit=50" | jq -c --arg b "$branch" '[.[] | select(.head.ref == $b)] | first // empty'
+}
+
+case "${1:-}" in
+  issue)
+    api "issues/$ISSUE" | jq -r '"# Issue #\(.number): \(.title)\nlabels: \([.labels[].name] | join(", "))\n\n\(.body // "")"'
+    echo; echo "## Comments (oldest first)"
+    api "issues/$ISSUE/comments" | jq -r '.[] | "--- \(.user.login) at \(.created_at)\n\(.body)\n"'
+    echo "Branch to use: $branch"
+    echo "Default branch: $(api "" | jq -r .default_branch)"
+    ;;
+  comment)                       # forge comment "text"   (or text on stdin)
+    text="${2:-$(cat)}"
+    api "issues/$ISSUE/comments" -d "$(jq -n --arg b "$text" '{body:$b}')" >/dev/null
+    ;;
+  pr-open)                       # forge pr-open "title" ["body"]  -> draft PR, prints URL
+    pr=$(find_pr)
+    if [ -z "$pr" ]; then
+      base=$(api "" | jq -r .default_branch)
+      pr=$(api pulls -d "$(jq -n --arg t "WIP: ${2:?title}" --arg h "$branch" --arg base "$base" \
+            --arg b "${3:-}"$'\n\nCloses #'"$ISSUE" '{title:$t, head:$h, base:$base, body:$b}')")
+    fi
+    jq -r .html_url <<<"$pr"
+    ;;
+  pr-url)                        # prints the open PR URL, exits 1 if none
+    pr=$(find_pr); [ -n "$pr" ] || exit 1; jq -r .html_url <<<"$pr"
+    ;;
+  draft)                         # forge draft on|off
+    pr=$(find_pr); [ -n "$pr" ] || { echo "no open PR for $branch" >&2; exit 1; }
+    n=$(jq -r .number <<<"$pr"); t=$(jq -r .title <<<"$pr"); t=${t#WIP: }
+    [ "${2:?on|off}" = on ] && t="WIP: $t"
+    api "pulls/$n" -X PATCH -d "$(jq -n --arg t "$t" '{title:$t}')" >/dev/null
+    ;;
+  *) echo "usage: forge issue | comment <text> | pr-open <title> [body] | pr-url | draft on|off" >&2; exit 2 ;;
+esac
