@@ -1,15 +1,20 @@
-set -x
+#!/usr/bin/env bash
+set -exuo pipefail
+
+api() {
+  curl -fsS -H "Authorization: token $TOKEN" -H "Content-Type: application/json" \
+    "$FORGE/api/v1/repos/$REPO/$1" "${@:2}"
+}
 
 issue=$(api "issues/$ISSUE")
-
-echo "ISSUE=[$ISSUE]"
-jq '{number, title, state, body_len: (.body // "" | length)}' <<<"$issue"
-echo "title=[$title] body_len=${#body}"
-
+title=$(jq -r .title <<<"$issue")
+body=$(jq -r '.body // ""' <<<"$issue")
+comments=$(api "issues/$ISSUE/comments" | jq -r '.[] | "\(.user.login): \(.body)"')
 labels=$(jq -r '.labels[].name' <<<"$issue")
 
 # Skip if the agent already has an open PR for this issue
-if api "pulls?state=open&limit=50" | jq -e --arg b "agent/issue-$ISSUE" '.[] | select(.head.ref == $b)' >/dev/null; then
+open_prs=$(api "pulls?state=open&limit=50")
+if jq -e --arg b "agent/issue-$ISSUE" 'any(.[]; .head.ref == $b)' <<<"$open_prs" >/dev/null; then
   echo "Open PR already exists for issue $ISSUE, nothing to do."
   exit 0
 fi
