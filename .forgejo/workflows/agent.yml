@@ -1,15 +1,15 @@
 name: agent
 on:
   issues:
-    types: [labeled]
+    types: [assigned]
   workflow_dispatch:
     inputs:
       issue:
         description: Issue number
         required: true
       model:
-        description: "agent (Claude) or agent:qwen (local)"
-        default: agent
+        description: "claude or qwen"
+        default: claude
 
 concurrency:
   group: agent-${{ github.event.issue.number || inputs.issue }}
@@ -17,18 +17,20 @@ concurrency:
 
 jobs:
   solve:
-    if: github.event_name == 'workflow_dispatch' || startsWith(github.event.label.name, 'agent')
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      contains(github.event.issue.assignees.*.login, 'agent')
     runs-on: agent
     timeout-minutes: 60
     env:
       FORGE: ${{ github.server_url }}
       REPO: ${{ github.repository }}
       ISSUE: ${{ github.event.issue.number || inputs.issue }}
-      LABEL: ${{ github.event.label.name || inputs.model }}
+      MODEL_CHOICE: ${{ inputs.model }}
       TOKEN: ${{ secrets.AGENT_TOKEN }}
       ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
       LOCAL_LLM_KEY: ${{ secrets.LOCAL_LLM_KEY }}
-      LOCAL_LLM_URL: ${{ vars.LOCAL_LLM_URL }}      # e.g. http://gpu-box.lan:8000/v1
+      LOCAL_LLM_URL: ${{ vars.LOCAL_LLM_URL }}
     steps:
       - uses: https://data.forgejo.org/actions/checkout@v4
         with:
