@@ -1,0 +1,60 @@
+name: agent
+on:
+  issues:
+    types: [labeled]
+  workflow_dispatch:
+    inputs:
+      issue:
+        description: Issue number
+        required: true
+      model:
+        description: "agent (Claude) or agent:qwen (local)"
+        default: agent
+
+concurrency:
+  group: agent-${{ github.event.issue.number || inputs.issue }}
+  cancel-in-progress: false
+
+jobs:
+  solve:
+    if: github.event_name == 'workflow_dispatch' || startsWith(github.event.label.name, 'agent')
+    runs-on: agent
+    timeout-minutes: 60
+    env:
+      FORGE: ${{ github.server_url }}
+      REPO: ${{ github.repository }}
+      ISSUE: ${{ github.event.issue.number || inputs.issue }}
+      LABEL: ${{ github.event.label.name || inputs.model }}
+      TOKEN: ${{ secrets.AGENT_TOKEN }}
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+      LOCAL_LLM_KEY: ${{ secrets.LOCAL_LLM_KEY }}
+      LOCAL_LLM_URL: ${{ vars.LOCAL_LLM_URL }}      # e.g. http://gpu-box.lan:8000/v1
+    steps:
+      - uses: https://data.forgejo.org/actions/checkout@v4
+        with:
+          token: ${{ secrets.AGENT_TOKEN }}
+          fetch-depth: 0
+
+      - name: Install tooling
+        run: |
+          apt-get update -qq && apt-get install -y -qq jq curl
+          npm install -g --ignore-scripts @earendil-works/pi-coding-agent@1.5.2
+
+      - name: Configure local endpoint
+        run: |
+          mkdir -p ~/.pi/agent
+          cat > ~/.pi/agent/models.json <<EOF
+          {
+            "providers": {
+              "local": {
+                "baseUrl": "${LOCAL_LLM_URL}",
+                "api": "openai-completions",
+                "compat": { "supportsDeveloperRole": false },
+                "models": [ { "id": "qwen3.8-27b" } ]
+              }
+            }
+          }
+          EOF
+
+      - name: Run agent
+        run: bash .forgejo/agent.sh
