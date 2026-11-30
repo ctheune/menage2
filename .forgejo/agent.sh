@@ -1,4 +1,11 @@
+set -x
+
 issue=$(api "issues/$ISSUE")
+
+echo "ISSUE=[$ISSUE]"
+jq '{number, title, state, body_len: (.body // "" | length)}' <<<"$issue"
+echo "title=[$title] body_len=${#body}"
+
 labels=$(jq -r '.labels[].name' <<<"$issue")
 
 # Skip if the agent already has an open PR for this issue
