@@ -1,15 +1,19 @@
-case "$LABEL" in
-  agent:qwen)
-    MODEL="local/qwen3.8-27b"
-    PI_AUTH=(--api-key "${LOCAL_LLM_KEY:-none}")   # runtime key takes precedence in Pi
-    ;;
-  *)
-    MODEL="anthropic/claude-sonnet-5-5"
-    PI_AUTH=()                                      # Pi reads ANTHROPIC_API_KEY from the environment
-    ;;
-esac
+issue=$(api "issues/$ISSUE")
+labels=$(jq -r '.labels[].name' <<<"$issue")
 
-# ... fetch issue, create branch as before ...
+# Skip if the agent already has an open PR for this issue
+if api "pulls?state=open&limit=50" | jq -e --arg b "agent/issue-$ISSUE" '.[] | select(.head.ref == $b)' >/dev/null; then
+  echo "Open PR already exists for issue $ISSUE, nothing to do."
+  exit 0
+fi
+
+if [ "${MODEL_CHOICE:-}" = "qwen" ] || grep -qx 'qwen' <<<"$labels"; then
+  MODEL="local/qwen3.8-27b"
+  PI_AUTH=(--api-key "${LOCAL_LLM_KEY:-none}")
+else
+  MODEL="anthropic/claude-sonnet-5-5"
+  PI_AUTH=()
+fi
 
 pi --no-session --model "$MODEL" "${PI_AUTH[@]}" "You are resolving issue #$ISSUE in this repository.
 
