@@ -9,7 +9,11 @@
   # hooks run.
   languages.python.uv.sync.enable = true;
 
-  tasks."menage:upgrade-db".exec = "uv run alembic -c development.ini upgrade head";
+  tasks."menage:upgrade-db" = {
+    exec = "uv run alembic -c development.ini upgrade head";
+    # Wait for postgres to answer queries, not merely to have started.
+    after = [ "devenv:processes:postgres@ready" ];
+  };
 
   processes.menage = {
     after = [ "menage:upgrade-db@succeeded" ];
@@ -36,9 +40,11 @@
   # https://devenv.sh/tests/
   enterTest = ''
     uv run playwright install chromium
+    # menage only starts once the migrations ran against a ready postgres, so
+    # its port covers the database too. Postgres listens on its unix socket
+    # only (listen_addresses is empty), so port 5432 never opens.
     wait_for_port 6543
-    wait_for_port 5432
-    uv run pytest -v --tb=short -ra --junitxml=junit.xml &> pytest.log
+    uv run pytest -v --tb=short -ra --junitxml=junit.xml |& tee pytest.log
   '';
 
 }

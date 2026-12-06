@@ -186,6 +186,20 @@ class BatchAction(BaseModel):
     interval: str | None = None  # "1d", "1w", "1mo", etc. — used by postpone
     todo: TodoUpdate | None = None  # used by edit
 
+    @field_validator("action", mode="before")
+    @classmethod
+    def collapse_repeated_action(cls, v: object) -> object:
+        """Accept the submitter's value repeated, as iOS 15 Safari sends it.
+
+        Its `new FormData(form)` already includes the clicked submit button
+        while htmx appends the button's value once more, so the action arrives
+        as e.g. ``["postpone", "postpone"]``. Differing values stay a list and
+        fail validation: there is no telling which one was meant.
+        """
+        if isinstance(v, list) and v and all(item == v[0] for item in v):
+            return v[0]
+        return v
+
 
 class UndoEntry(BaseModel):
     """One todo as it looked before the action being undone."""

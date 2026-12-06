@@ -24,6 +24,8 @@ test
 *.sqlite3
 .web_cache/
 db.sql
+junit.xml
+pytest.log
 
 # Devenv
 .devenv*
