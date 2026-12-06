@@ -894,6 +894,39 @@ def test_batch_postpone_missing_interval_returns_400(
     assert app_request.response.status_int == 400
 
 
+def test_batch_action_accepts_repeated_action(app_request, dbsession, admin_user):
+    """iOS 15 Safari posts the submitter's value twice; that must still work."""
+    todo = _todo("Bump me", due_date=_today())
+    dbsession.add(todo)
+    dbsession.flush()
+    _batch_request(
+        app_request,
+        {
+            "todo_ids": [str(todo.id)],
+            "interval": "1d",
+            "action": ["postpone", "postpone"],
+        },
+    )
+    todo_batch_action(app_request)
+    dbsession.flush()
+    dbsession.refresh(todo)
+    # Compared as text: `due_date` is an untyped Column, so `==` reads as SQL.
+    assert str(todo.due_date) == (_today() + datetime.timedelta(days=1)).isoformat()
+    assert app_request.response.status_int == 200
+
+
+def test_batch_action_rejects_conflicting_actions(app_request, dbsession, admin_user):
+    todo = _todo("T")
+    dbsession.add(todo)
+    dbsession.flush()
+    _batch_request(
+        app_request,
+        {"todo_ids": [todo.id], "action": ["done", "hold"]},
+    )
+    todo_batch_action(app_request)
+    assert app_request.response.status_int == 422
+
+
 def test_batch_edit_missing_todo_returns_400(app_request, dbsession, admin_user):
     todo = _todo("T")
     dbsession.add(todo)
