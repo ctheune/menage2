@@ -11,10 +11,10 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - uses: cachix/install-nix-action@v31
+      - uses: https://github.com/cachix/install-nix-action@v31
 
       # Optional binary cache; drop this step if you don't use cachix.
-      - uses: cachix/cachix-action@v17
+      - uses: https://github.com/cachix/cachix-action@v17
         with:
           name: devenv
 
@@ -24,5 +24,9 @@ jobs:
       - name: Run tests
         run: devenv test
 
+      # Runs on failure too, which is when the log matters. `devenv test`
+      # shows none of pytest's output itself.
       - name: Show test output
-        run: cat pytest.log
+        if: always()
+        run: |
+          cat pytest.log || echo "pytest.log missing: the test script stopped before pytest ran"
