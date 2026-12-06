@@ -44,7 +44,7 @@
     # its port covers the database too. Postgres listens on its unix socket
     # only (listen_addresses is empty), so port 5432 never opens.
     wait_for_port 6543
-    uv run pytest -v --tb=short -ra --junitxml=junit.xml &> pytest.log
+    uv run pytest -v --tb=short -ra --junitxml=junit.xml |& tee pytest.log
   '';
 
 }
