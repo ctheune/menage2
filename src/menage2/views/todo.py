@@ -1149,7 +1149,8 @@ def todo_update(request):
 
     response = HTTPSeeOther(
         request.route_url(
-            "todo_details_panel", _query={"todo_ids": str(todo.id), "updated": "true"}
+            "todo_details_panel",
+            _query=[("todo_ids[]", str(todo.id)), ("updated", "true")],
         ),
     )
     return response
@@ -1177,7 +1178,8 @@ def todo_stop_repeating(request):
 
     return HTTPSeeOther(
         request.route_url(
-            "todo_details_panel", _query={"todo_ids": str(todo.id), "updated": "true"}
+            "todo_details_panel",
+            _query=[("todo_ids[]", str(todo.id)), ("updated", "true")],
         ),
     )
 
@@ -1528,16 +1530,21 @@ def todo_details_panel_mobile(request: Request):
     """Render the mobile edit sheet for one todo.
 
     A phone edits one task at a time, so there is no multi-selection case:
-    anything other than exactly one id renders the empty panel, which is what
-    closes the sheet after a save.
+    anything other than exactly one id renders the empty panel. So does the
+    redirect after a save: the empty panel is what closes the sheet.
     """
     raw_ids = request.params.getall("todo_ids[]")
     todo_ids = [int(x) for x in raw_ids]
 
-    if request.params.get("updated", False):
+    updated = bool(request.params.get("updated", False))
+    if updated:
         request.response.hx_trigger("todo-updated")
 
-    todo = request.dbsession.get(Todo, todo_ids[0]) if len(todo_ids) == 1 else None
+    todo = (
+        request.dbsession.get(Todo, todo_ids[0])
+        if len(todo_ids) == 1 and not updated
+        else None
+    )
     if todo is None:
         return render_to_response(
             "menage2:templates/mobile/_todo_details_panel_empty.pt",

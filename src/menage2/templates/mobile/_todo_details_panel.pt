@@ -1,8 +1,9 @@
 <!-- Mobile edit sheet.
 
      The fields are the shared partial, so editing and adding stay the same
-     shape. Saving PUTs to todo_update, which redirects to the empty panel —
-     that is what closes the sheet, while its `todo-updated` refreshes the list.
+     shape. Saving PUTs to todo_update, which redirects back to the panel
+     with `updated` set. On a phone that renders the empty panel — that is
+     what closes the sheet, while its `todo-updated` refreshes the list.
 
      A task that stands for a protocol run has a checklist as well, and a
      phone has no room to put one under the other. Tabs let you have either,

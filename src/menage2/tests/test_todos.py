@@ -1495,8 +1495,39 @@ def test_todo_update_htmx_redirects_to_details_panel(
     app_request.headers["HX-Request"] = "true"
     response = todo_update(app_request)
     assert response.status_int == 303
-    assert "/todos/details-panel" in response.location
-    assert f"todo_ids={todo.id}" in response.location
+    location = response.location
+    assert location is not None
+    assert "/todos/details-panel" in location
+    assert f"todo_ids%5B%5D={todo.id}" in location
+
+
+def test_todo_update_redirect_shows_updated_todo(authenticated_testapp, dbsession):
+    """Following the redirect after a save shows the todo again, not the empty panel."""
+    todo = _todo("Buy bread")
+    dbsession.add(todo)
+    dbsession.flush()
+    res = authenticated_testapp.put_json(
+        f"/todos/{todo.id}", {"note": "sourdough"}, status=303
+    )
+    res = res.follow()
+    assert "todo-updated" in res.headers["HX-Trigger"]
+    assert 'id="todo-edit-form"' in res.text
+    assert "sourdough" in res.text
+
+
+def test_todo_update_redirect_closes_mobile_sheet(authenticated_testapp, dbsession):
+    """On a phone the redirect after a save renders the empty panel, closing the sheet."""
+    todo = _todo("Buy bread")
+    dbsession.add(todo)
+    dbsession.flush()
+    headers = {"User-Agent": "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X)"}
+    res = authenticated_testapp.put_json(
+        f"/todos/{todo.id}", {"note": "sourdough"}, headers=headers, status=303
+    )
+    res = res.follow(headers=headers)
+    assert "todo-updated" in res.headers["HX-Trigger"]
+    assert "mobile-edit-form" not in res.text
+    assert "#mobile-edit-close.click()" in res.text
 
 
 # Format tests
