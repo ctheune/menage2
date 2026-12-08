@@ -1,4 +1,10 @@
-<div class="col-md-6" id="details-pane">
+<div class="col-md-6" id="details-pane"
+  _="-- Leaving a field saves it, but by then the focus is already in the
+     -- next one: swapping the panel under it would rebuild the widgets and
+     -- drop the focus. Only an explicit submit swaps. (htmx fires
+     -- beforeSwap on the swap target, which is this pane.)
+     on htmx:beforeSwap[target is me and detail.requestConfig.triggeringEvent and detail.requestConfig.triggeringEvent.type is 'change']
+       set detail.shouldSwap to false">
   <div class="card" id="details-panel">
     <form id="todo-edit-form"
       hx-put="${request.route_url('todo_update', id=todo.id)}"

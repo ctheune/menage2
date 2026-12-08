@@ -426,6 +426,28 @@ def test_edit_title_updates_row_without_duplicating(page):
     assert page.locator(".todo-item").count() == count_before
 
 
+def test_leaving_a_field_saves_without_replacing_the_panel(page):
+    page.goto(STATUS_ACTIVE)
+    _add_todo(page, "keep my focus")
+    _select(page, "keep my focus")
+    # Tag the form node: a swapped-in panel is a new node without it.
+    page.evaluate("document.querySelector('#todo-edit-form').dataset.marker = 'kept'")
+    note = page.locator("#todo-edit-form textarea[name='note']")
+    note.click()
+    note.fill("sourdough")
+    note.press("Tab")
+    page.wait_for_selector(
+        f'{_item("keep my focus")}[data-todo-note="sourdough"]', timeout=10000
+    )
+    assert page.evaluate(
+        "document.querySelector('#todo-edit-form').dataset.marker"
+    ) == ("kept")
+    assert page.evaluate(
+        "!!document.activeElement.closest('#todo-edit-form')"
+        " && document.activeElement !== document.querySelector('#item-note')"
+    )
+
+
 def test_set_recurrence_from_details_pane(page):
     page.goto(STATUS_ACTIVE)
     _add_todo(page, "repeat me")
