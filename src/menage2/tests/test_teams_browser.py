@@ -89,3 +89,22 @@ def test_edit_todo_preserves_assignees(page, second_user):
         '\'#field-assignees input[name="assignees[]"][value="alice"]\')',
         timeout=5000,
     )
+
+
+def test_picking_an_assignee_saves_it(page, second_user):
+    page.goto("/todos?filter=all")
+    inp = page.locator("#input-add-todo-text")
+    inp.fill("Mow lawn")
+    inp.press("Enter")
+    row = '.todo-item[data-todo-text="Mow lawn"]'
+    page.wait_for_selector(row, timeout=10000)
+    select_row(page, row, "#details-panel #field-assignees")
+    entry = page.locator("#field-assignees .new-assignee")
+    # The entry is empty and so has no width: click its box, as a person would.
+    page.locator("#field-assignees .form-control").click()
+    entry.type("alice")
+    option = page.locator('#field-assignees .picker li[data-picker-value="alice"]')
+    option.wait_for(timeout=5000)
+    # Picking one blurs the entry, which is leaving the field.
+    option.click()
+    page.wait_for_selector(f'{row}[data-todo-assignees*="alice"]', timeout=10000)

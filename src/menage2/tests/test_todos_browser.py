@@ -448,6 +448,43 @@ def test_leaving_a_field_saves_without_replacing_the_panel(page):
     )
 
 
+def test_leaving_the_tag_field_saves_the_tags(page):
+    page.goto(STATUS_ACTIVE)
+    _add_todo(page, "tag me later")
+    _select(page, "tag me later")
+    entry = page.locator("#field-tags .new-tag")
+    # The entry is empty and so has no width: click its box, as a person would.
+    page.locator("#field-tags .form-control").click()
+    entry.type("errand")
+    entry.press("Enter")
+    page.wait_for_selector(
+        '#field-tags input[name="tags[]"][value="errand"]', state="attached"
+    )
+    entry.press("Tab")
+    page.wait_for_selector(
+        f'{_item("tag me later")}[data-todo-tags="errand"]', timeout=10000
+    )
+
+
+def test_picking_a_due_date_saves_it(page):
+    page.goto(STATUS_ACTIVE)
+    _add_todo(page, "pick a day")
+    _select(page, "pick a day")
+    page.locator("#field-due-date input[name='due_date']").click()
+    option = page.locator("#field-due-date .picker li[data-picker-value]").first
+    option.wait_for(timeout=5000)
+    picked = option.get_attribute("data-picker-value")
+    option.click()
+    page.wait_for_function(
+        "[...document.querySelectorAll('.todo-item')].every("
+        "el => el.dataset.todoText !== 'pick a day')"
+        f" || document.querySelector('.todo-item[data-due-date=\"{picked}\"]')",
+        timeout=10000,
+    )
+    # Not saved twice and not swapped: the form is still the one we had.
+    assert page.locator("#todo-edit-form").count() == 1
+
+
 def test_set_recurrence_from_details_pane(page):
     page.goto(STATUS_ACTIVE)
     _add_todo(page, "repeat me")

@@ -11,7 +11,26 @@
       hx-target="#details-pane"
       hx-trigger="change, submit"
       hx-swap="outerHTML"
-      hx-ext="form-json" >
+      hx-ext="form-json"
+      _="-- Not every field fires `change`: tags, assignees and links are
+         -- hidden inputs rendered from a list, the title is bound to one,
+         -- and a picked date or repetition is set from script. So leaving
+         -- any field compares what the form would send with what it sent
+         -- last, and sends `change` itself when they differ. The snapshot
+         -- is taken on first focus, once the widgets have rendered.
+         on focusin
+           if :saved is undefined
+             set :saved to (me as Values) as JSONString
+           end
+         on change
+           set :saved to (me as Values) as JSONString
+         on focusout
+           -- Let the widgets re-render their hidden inputs first.
+           wait 0ms
+           set current to (me as Values) as JSONString
+           if current is not :saved
+             send change to me
+           end" >
 
       <div class="card-body">
 
