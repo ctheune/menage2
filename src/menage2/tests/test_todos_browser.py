@@ -237,6 +237,26 @@ def test_typing_a_link_names_it_straight_away(page):
     )
 
 
+def test_leaving_the_link_field_takes_what_was_typed(page):
+    page.goto(STATUS_ACTIVE)
+    _add_todo(page, "Read on the train")
+    _select(page, "Read on the train")
+    page.wait_for_selector("#field-links .new-link", state="attached", timeout=5000)
+    page.locator("#field-links > .form-control").click()
+    page.keyboard.type("https://example.com/train")
+    page.keyboard.press("Tab")
+
+    page.wait_for_selector(
+        '#field-links .badge a[href="https://example.com/train"]', timeout=5000
+    )
+    assert page.locator("#field-links .new-link").inner_text() == ""
+    # And it is saved: the row in the list has it too.
+    page.wait_for_selector(
+        f'{_item("Read on the train")}[data-todo-links*="https://example.com/train"]',
+        timeout=10000,
+    )
+
+
 def test_a_link_label_can_still_be_changed_by_hand(page):
     """Naming it automatically must not take the naming away."""
     page.goto(STATUS_ACTIVE)

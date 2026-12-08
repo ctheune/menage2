@@ -42,6 +42,15 @@
                    halt
 
                  on keydown[key is 'Enter']
+                   send commit to me
+                   halt
+
+                 -- Leaving the field with a URL typed in takes it as well:
+                 -- walking away is not a reason to lose it.
+                 on blur
+                   send commit to me
+
+                 on commit
                    if my textContent then
                      set newUrl to my textContent
                      -- Emptied before asking, not after: naming takes a round
@@ -58,8 +67,12 @@
                      fetch labelUrl
                      make an Object from { url: newUrl, label: it } called newLink
                      append newLink to $links
+                     -- The label arrives after the form has already compared
+                     -- itself on the way out, so say that something changed,
+                     -- once the hidden inputs for the new link are there.
+                     wait 0ms
+                     send change to me
                    end
-                   halt
 
                  on keydown[key is 'Backspace']
                    -- Backspace at the very start takes the one before the cursor.
