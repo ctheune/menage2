@@ -3,6 +3,7 @@
     <form id="todo-edit-form"
       hx-put="${request.route_url('todo_update', id=todo.id)}"
       hx-target="#details-pane"
+      hx-trigger="change, submit"
       hx-swap="outerHTML"
       hx-ext="form-json" >
 
