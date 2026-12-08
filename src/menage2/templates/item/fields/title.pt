@@ -9,7 +9,9 @@
 
   <h5 class="card-title" contenteditable="true"
     _="bind me to #input-item-text
-       on keydown[key is 'Enter'] from me blur
+       on keydown[key is 'Enter'] from me
+        blur me
+        call getSelection().removeAllRanges()
        on keydown[key is 'e'] from body
          if the tagName of target is 'INPUT' or the tagName of target is 'TEXTAREA' or the isContentEditable of target
            exit end
