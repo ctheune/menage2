@@ -1019,3 +1019,58 @@ def test_a_note_keeps_its_line_breaks(page):
 
     _select(page, "Shopping run")
     assert page.locator("#item-note").input_value() == "eggs\nmilk"
+
+
+# ---------------------------------------------------------------------------
+# Done list — older days load as they are scrolled to
+# ---------------------------------------------------------------------------
+
+
+def _finish_many(dbengine, days: dict[int, int]) -> None:
+    """Put `count` finished items on each of `days` (days ago -> count)."""
+    from sqlalchemy import select
+    from sqlalchemy.orm import sessionmaker
+
+    from menage2.models.item import TodoStatus
+    from menage2.models.todo import Todo
+    from menage2.models.user import User
+
+    session = sessionmaker(bind=dbengine)()
+    owner = session.scalars(select(User).where(User.username == "admin")).one()
+    now = datetime.datetime.now(datetime.UTC)
+    for ago, count in days.items():
+        noon = datetime.datetime.combine(
+            datetime.date.today() - datetime.timedelta(days=ago),
+            datetime.time(12),
+            tzinfo=datetime.UTC,
+        )
+        for i in range(count):
+            session.add(
+                Todo(
+                    text=f"old {ago}-{i}",
+                    tags=set(),
+                    status=TodoStatus.done,
+                    created_at=now,
+                    done_at=noon + datetime.timedelta(seconds=i),
+                    owner_id=owner.id,
+                )
+            )
+    session.commit()
+    session.close()
+
+
+def test_done_list_loads_older_days_when_scrolled_to(page, dbengine):
+    _finish_many(dbengine, {1: 60, 2: 60, 3: 10})
+    page.goto(STATUS_DONE)
+    page.wait_for_selector(_item("old 2-0"), timeout=10000)
+    # The first page stops at the end of a day; the third is not there yet.
+    assert page.locator(".todo-item").count() == 120
+    assert page.locator(_item("old 3-0")).count() == 0
+
+    page.locator(_item("old 2-0")).scroll_into_view_if_needed()
+    page.mouse.wheel(0, 10000)
+    page.wait_for_selector(_item("old 3-0"), timeout=10000)
+    assert page.locator(".todo-item").count() == 130
+    # Each day has one heading, and nothing more is offered.
+    assert page.locator(".tag-group-header").count() == 3
+    assert page.locator('[hx-trigger="intersect once"]').count() == 0

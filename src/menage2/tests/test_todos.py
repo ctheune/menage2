@@ -1817,3 +1817,104 @@ def test_assigning_to_somebody_real_still_works(
     dbsession.flush()
 
     assert dbsession.query(Todo).one().assignees == {"alice"}
+
+
+# ---------------------------------------------------------------------------
+# Done list — read a page of whole days at a time
+# ---------------------------------------------------------------------------
+
+
+def _finished_on(day_offset: int, count: int, admin_user) -> list[Todo]:
+    """`count` items finished around noon (UTC), `day_offset` days ago."""
+    noon = datetime.datetime.combine(
+        _today() - datetime.timedelta(days=day_offset),
+        datetime.time(12),
+        tzinfo=datetime.UTC,
+    )
+    return [
+        _todo(
+            f"day{day_offset}-{i}",
+            status=TodoStatus.done,
+            done_at=noon + datetime.timedelta(seconds=i),
+            owner_id=admin_user.id,
+        )
+        for i in range(count)
+    ]
+
+
+def _done_page_texts(info) -> list[str]:
+    return [t.text for g in info["groups"] for t in g["items"]]
+
+
+def test_done_list_pages_end_on_a_whole_day(app_request, dbsession, admin_user):
+    from urllib.parse import parse_qs, urlparse
+
+    from menage2.views.todo import DONE_PAGE_SIZE, list_todo_groups
+
+    # Page size falls in the middle of the second day.
+    first_day = _finished_on(1, 60, admin_user)
+    second_day = _finished_on(2, 60, admin_user)
+    third_day = _finished_on(3, 10, admin_user)
+    dbsession.add_all(first_day + second_day + third_day)
+    dbsession.flush()
+    assert len(first_day) < DONE_PAGE_SIZE < len(first_day) + len(second_day)
+
+    app_request.GET["status"] = "done"
+    info = list_todo_groups(app_request)
+    texts = _done_page_texts(info)
+    # The whole of the second day, not just as much of it as fit.
+    assert len(texts) == 120
+    assert {t.text for t in third_day}.isdisjoint(texts)
+    assert info["continues"] is False
+    assert info["more_url"] is not None
+
+    query = parse_qs(urlparse(info["more_url"]).query)
+    assert query["status"] == ["done"]
+    app_request.GET["before"] = query["before"][0]
+    info = list_todo_groups(app_request)
+    assert sorted(_done_page_texts(info)) == sorted(t.text for t in third_day)
+    assert info["continues"] is True
+    assert info["more_url"] is None
+
+
+def test_done_list_fitting_one_page_offers_no_more(app_request, dbsession, admin_user):
+    from menage2.views.todo import list_todo_groups
+
+    dbsession.add_all(_finished_on(1, 5, admin_user))
+    dbsession.flush()
+    app_request.GET["status"] = "done"
+    info = list_todo_groups(app_request)
+    assert len(_done_page_texts(info)) == 5
+    assert info["more_url"] is None
+
+
+def test_done_list_unreadable_cursor_starts_over(app_request, dbsession, admin_user):
+    from menage2.views.todo import list_todo_groups
+
+    dbsession.add_all(_finished_on(1, 5, admin_user))
+    dbsession.flush()
+    app_request.GET["status"] = "done"
+    app_request.GET["before"] = "not a date"
+    info = list_todo_groups(app_request)
+    assert len(_done_page_texts(info)) == 5
+    assert info["continues"] is False
+
+
+def test_done_list_renders_a_loader_for_the_next_page(
+    authenticated_testapp, dbsession, admin_user
+):
+    dbsession.add_all(
+        _finished_on(1, 60, admin_user)
+        + _finished_on(2, 60, admin_user)
+        + _finished_on(3, 10, admin_user)
+    )
+    dbsession.flush()
+    res = authenticated_testapp.get("/todos/groups?status=done", status=200)
+    loader = res.html.select_one('[hx-trigger="intersect once"]')
+    assert loader is not None
+    assert "before=" in loader["hx-get"]
+
+    res = authenticated_testapp.get(loader["hx-get"], status=200)
+    assert res.html.select_one('[hx-trigger="intersect once"]') is None
+    assert "Nothing to do!" not in res.text
+    assert len(res.html.select(".todo-item")) == 10

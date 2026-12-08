@@ -515,15 +515,14 @@ def _visible(dbsession, today: datetime.date, user, filter_mode: str):
     return visible_items(dbsession, user, memberships, filter_mode, covering)
 
 
-def _filter_todos(
+def _todo_query(
     dbsession,
     today: datetime.date,
     user,
-    filter_mode: str = "personal",
-    status: str = "active",
-) -> list[Todo]:
-    """Items shown in the main list: status=todo and due today/earlier (or undated)."""
-
+    filter_mode: str,
+    status: str,
+):
+    """The query behind a list, and the order it is read in."""
     query = dbsession.query(Todo).where(_visible(dbsession, today, user, filter_mode))
     order = _todo_order(Todo.due_date)
 
@@ -541,7 +540,70 @@ def _filter_todos(
         # Finished work reads backwards in time, matching the day groups.
         order = _todo_order(Todo.done_at, newest_first=True)
 
+    return query, order
+
+
+def _filter_todos(
+    dbsession,
+    today: datetime.date,
+    user,
+    filter_mode: str = "personal",
+    status: str = "active",
+) -> list[Todo]:
+    """Items shown in the main list: status=todo and due today/earlier (or undated)."""
+    query, order = _todo_query(dbsession, today, user, filter_mode, status)
     return query.order_by(*order).all()
+
+
+#: Roughly how many finished items one page of the done list holds. A page
+#: always ends on a whole day, so it can run over by the rest of that day.
+DONE_PAGE_SIZE = 100
+
+
+def _done_page(
+    dbsession,
+    today: datetime.date,
+    user,
+    filter_mode: str,
+    before: datetime.datetime | None,
+) -> tuple[list[Todo], datetime.datetime | None]:
+    """One page of finished items, newest first, and where the next one starts.
+
+    The done list only grows, so it is read a page at a time as it is
+    scrolled. A page takes DONE_PAGE_SIZE items and then the rest of the day
+    the last one was finished on: the list is grouped by day, and a day
+    split over two pages would show up twice. The next page starts before
+    that day (`before`), which keeps it right even when items are finished
+    in the meantime. Returns None for the next start when nothing is older.
+    """
+    query, order = _todo_query(dbsession, today, user, filter_mode, "done")
+    # Items without a completion time have no day to be listed under.
+    query = query.where(Todo.done_at.is_not(None))
+    if before is not None:
+        query = query.where(Todo.done_at < before)
+
+    head = query.order_by(*order).limit(DONE_PAGE_SIZE + 1).all()
+    if len(head) <= DONE_PAGE_SIZE:
+        return head, None
+
+    # The day boundary in the same offset the day groups are read in.
+    last = head[DONE_PAGE_SIZE - 1].done_at
+    day_start = datetime.datetime.combine(
+        last.date(), datetime.time.min, tzinfo=last.tzinfo
+    )
+    todos = query.where(Todo.done_at >= day_start).order_by(*order).all()
+    older = dbsession.query(query.where(Todo.done_at < day_start).exists()).scalar()
+    return todos, (day_start if older else None)
+
+
+def _parse_before(raw: str | None) -> datetime.datetime | None:
+    """The `before` cursor of a done page; anything unreadable starts over."""
+    if not raw:
+        return None
+    try:
+        return datetime.datetime.fromisoformat(raw)
+    except ValueError:
+        return None
 
 
 @view_config(route_name="home")
@@ -680,9 +742,26 @@ def _list_todo_groups(request):
     if filter_mode not in _VALID_FILTER_MODES:
         filter_mode = "personal"
     user = request.identity
-    todos = _filter_todos(
-        request.dbsession, today, user=user, filter_mode=filter_mode, status=status
-    )
+    before = None
+    more_url = None
+    if status == "done":
+        before = _parse_before(request.params.get("before"))
+        todos, next_before = _done_page(
+            request.dbsession, today, user, filter_mode, before
+        )
+        if next_before is not None:
+            more_url = request.route_url(
+                "list_todo_groups",
+                _query={
+                    "filter": filter_mode,
+                    "status": status,
+                    "before": next_before.isoformat(),
+                },
+            )
+    else:
+        todos = _filter_todos(
+            request.dbsession, today, user=user, filter_mode=filter_mode, status=status
+        )
 
     if status == "scheduled":
         groups = build_date_groups(
@@ -717,6 +796,10 @@ def _list_todo_groups(request):
         "today": today,
         "parse_link": parse_link,
         "assignees_shown": _assignee_display(todos, covering),
+        # Where the list goes on, when it does; a page that continues one
+        # has no business saying the list is empty.
+        "more_url": more_url,
+        "continues": before is not None,
     }
 
 
