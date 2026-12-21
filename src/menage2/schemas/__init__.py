@@ -2,13 +2,12 @@
 
 import datetime as _dt
 import json
-from datetime import date, datetime
+from datetime import date
 from enum import Enum
 from typing import Annotated, Literal
 
 from pydantic import (
     BaseModel,
-    ConfigDict,
     Field,
     StringConstraints,
     ValidationError,
@@ -36,17 +35,6 @@ class TodoLinkUpdate(BaseModel):
 
     label: str | None = None
     url: str | None = None
-
-
-class TodoLink(BaseModel):
-    """Schema for a todo link."""
-
-    id: int
-    label: str | None
-    url: str
-    position: int
-
-    model_config = ConfigDict(from_attributes=True)
 
 
 TagString = Annotated[
@@ -151,24 +139,6 @@ class TodoCreate(BaseModel):
     recurrence: RecurrenceSpec | None = None
     note: str | None = None
     links: list[TodoLinkCreate] = Field(default_factory=list)
-
-
-class TodoResponse(BaseModel):
-    """Schema for todo response."""
-
-    id: int
-    text: str
-    tags: set[str]
-    assignees: set[str]
-    status: TodoStatus
-    due_date: date | None
-    note: str | None
-    recurrence: RecurrenceSpec | None
-    links: list[TodoLink]
-    created_at: datetime
-    done_at: datetime | None
-
-    model_config = ConfigDict(from_attributes=True)
 
 
 class BatchAction(BaseModel):
