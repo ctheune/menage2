@@ -1,3 +1,7 @@
+:root {
+    --bs-danger: #B71F2C;
+}
+
 /* Safari tinting — browser samples html/body background for chrome tint */
 html,
 body {
@@ -315,6 +319,7 @@ body:has(.navbar.fixed-bottom) .undo-toast {
 
 .todo-due--overdue {
     color: var(--bs-danger);
+    text-decoration: underline dashed;
 }
 
 .todo-due--future {
