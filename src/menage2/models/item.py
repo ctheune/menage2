@@ -30,9 +30,10 @@ from sqlalchemy import (
     ForeignKey,
     Index,
     Integer,
-    Table,
     Text,
+    delete,
     exists,
+    insert,
     select,
 )
 from sqlalchemy.orm import (
@@ -57,27 +58,29 @@ class TodoStatus(enum.Enum):
 #: How long a hold lasts before the item is back on the holder's list.
 HOLD_DURATION = datetime.timedelta(hours=1)
 
-#: An item one user has set aside for a while. Per user: in a team one member
-#: can hold an item without it vanishing for the others. A hold lapses
-#: `HOLD_DURATION` after `held_at`; nothing needs to clear it, queries just
-#: stop counting it (see `active_hold`).
-item_holds = Table(
-    "item_holds",
-    Base.metadata,
-    Column(
-        "item_id",
-        Integer,
-        ForeignKey("items.id", ondelete="CASCADE"),
-        primary_key=True,
-    ),
-    Column(
-        "user_id",
-        Integer,
-        ForeignKey("users.id", ondelete="CASCADE"),
-        primary_key=True,
-    ),
-    Column("held_at", DateTime(timezone=True), nullable=False),
-)
+
+class ItemHold(Base):
+    """An item one user has set aside for a while.
+
+    Per user: in a team one member can hold an item without it vanishing for
+    the others. A hold lapses `HOLD_DURATION` after `held_at`; nothing needs
+    to clear it, queries just stop counting it (see `Item.held_by`).
+
+    Mapped rather than a bare `Table` so that `insert(ItemHold)` and
+    `delete(ItemHold)` are ORM statements: zope.sqlalchemy only notices
+    those, and a request whose only write was a Core statement on a plain
+    table is closed without a commit.
+    """
+
+    __tablename__ = "item_holds"
+
+    item_id = Column(
+        Integer, ForeignKey("items.id", ondelete="CASCADE"), primary_key=True
+    )
+    user_id = Column(
+        Integer, ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    held_at = Column(DateTime(timezone=True), nullable=False)
 
 
 def purge_lapsed_holds(dbsession, now: datetime.datetime) -> int:
@@ -87,7 +90,7 @@ def purge_lapsed_holds(dbsession, now: datetime.datetime) -> int:
     just keeps the table from growing. Run from the sweep command.
     """
     result = dbsession.execute(
-        item_holds.delete().where(item_holds.c.held_at <= now - HOLD_DURATION)
+        delete(ItemHold).where(ItemHold.held_at <= now - HOLD_DURATION)
     )
     return result.rowcount
 
@@ -230,9 +233,9 @@ class Item(Base):
         """
         now = now or datetime.datetime.now(datetime.UTC)
         return exists().where(
-            item_holds.c.item_id == Item.id,
-            item_holds.c.user_id == user.id,
-            item_holds.c.held_at > now - HOLD_DURATION,
+            ItemHold.item_id == Item.id,
+            ItemHold.user_id == user.id,
+            ItemHold.held_at > now - HOLD_DURATION,
         )
 
     def _session(self) -> Session:
@@ -258,21 +261,21 @@ class Item(Base):
         now = now or datetime.datetime.now(datetime.UTC)
         self.release(user)
         self._session().execute(
-            item_holds.insert().values(item_id=self.id, user_id=user.id, held_at=now)
+            insert(ItemHold).values(item_id=self.id, user_id=user.id, held_at=now)
         )
 
     def release(self, user) -> None:
         """Take the item off `user`'s hold list."""
         self._session().execute(
-            item_holds.delete().where(
-                item_holds.c.item_id == self.id, item_holds.c.user_id == user.id
+            delete(ItemHold).where(
+                ItemHold.item_id == self.id, ItemHold.user_id == user.id
             )
         )
 
-    @classmethod
-    def release_all(cls, dbsession, user) -> None:
+    @staticmethod
+    def release_all(dbsession, user) -> None:
         """Take everything off `user`'s hold list."""
-        dbsession.execute(item_holds.delete().where(item_holds.c.user_id == user.id))
+        dbsession.execute(delete(ItemHold).where(ItemHold.user_id == user.id))
 
     @classmethod
     def from_item(cls, item: "Item", **kw):

@@ -1,6 +1,5 @@
 import datetime
 import json
-from types import SimpleNamespace
 
 import pytest
 
@@ -531,12 +530,23 @@ def test_todos_hold_records_a_hold_for_the_user(app_request, dbsession, admin_us
 
 
 def test_hold_is_per_user(app_request, dbsession, admin_user):
+    from menage2.models.user import User
     from menage2.views.todo import list_todo_groups
 
+    peer = User(
+        id=admin_user.id + 1,  # admin_user pins id=1 past the sequence
+        username="peer",
+        real_name="Peer",
+        email="peer@example.com",
+        password_hash="x",
+        is_admin=False,
+        is_active=True,
+        created_at=_now(),
+    )
     todo = _todo("Shared", owner_id=admin_user.id)
-    dbsession.add(todo)
+    dbsession.add_all([peer, todo])
     dbsession.flush()
-    todo.hold(SimpleNamespace(id=admin_user.id + 1000))  # somebody else's hold
+    todo.hold(peer)  # somebody else's hold
     info = list_todo_groups(app_request)
     assert [i.text for g in info["groups"] for i in g["items"]] == ["Shared"]
 
@@ -1604,7 +1614,14 @@ def test_batch_postpone_offers_an_undo(app_request, dbsession, admin_user):
     trigger = json.loads(app_request.response.headers["HX-Trigger"])
     assert trigger["showUndoToast"]["action"] == "postponed"
     entries = json.loads(trigger["showUndoToast"]["entries"])
-    assert entries == [{"id": todo.id, "status": "todo", "due_date": today.isoformat()}]
+    assert entries == [
+        {
+            "id": todo.id,
+            "status": "todo",
+            "due_date": today.isoformat(),
+            "on_hold": False,
+        }
+    ]
 
 
 def test_undo_restores_the_previous_due_date(app_request, dbsession, admin_user):
