@@ -526,7 +526,7 @@ def test_todos_hold_records_a_hold_for_the_user(app_request, dbsession, admin_us
     todos_hold(app_request)
     dbsession.flush()
     dbsession.refresh(todo)
-    assert todo.status == TodoStatus.todo
+    assert todo.status is TodoStatus.todo
     assert todo.is_held_by(admin_user)
 
 
@@ -1358,7 +1358,6 @@ def test_todo_update_clears_assignees(app_request, dbsession, admin_user, cast):
 
 
 def test_todo_update_sets_links(app_request, dbsession, admin_user):
-    from menage2.models.item import ItemLink
 
     todo = _todo("Read docs")
     dbsession.add(todo)
@@ -1413,7 +1412,6 @@ def test_todo_update_keeps_the_label_it_was_given(app_request, dbsession, admin_
     by hand through the link's own editor has to survive too — including
     setting it back to the URL.
     """
-    from menage2.models.item import ItemLink
 
     todo = _todo("Read up")
     dbsession.add(todo)
@@ -1930,7 +1928,8 @@ def test_done_list_renders_a_loader_for_the_next_page(
     assert res.html.select_one('[hx-trigger="intersect once"]') is None
     assert "Nothing to do!" not in res.text
     assert len(res.html.select(".todo-item")) == 10
-    
+
+
 def test_item_hold_is_per_user_and_lapses(dbsession, admin_user):
     from menage2.models.item import HOLD_DURATION
 

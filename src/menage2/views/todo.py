@@ -524,10 +524,10 @@ def _todo_query(
     dbsession,
     today: datetime.date,
     user,
-    filter_mode: str = "personal",
-    status: str = "active",
-) -> list[Todo]:
-    """Items shown in the main list: status=todo and due today/earlier (or undated).
+    filter_mode: str,
+    status: str,
+):
+    """The query behind a list, and the order it is read in.
 
     Items this user has on hold (for less than an hour) are set aside: they
     show under "on hold" instead of "active".

@@ -35,7 +35,13 @@ from sqlalchemy import (
     exists,
     select,
 )
-from sqlalchemy.orm import Mapped, mapped_column, object_session, relationship
+from sqlalchemy.orm import (
+    Mapped,
+    Session,
+    mapped_column,
+    object_session,
+    relationship,
+)
 
 from .assignee import item_assignees, principal_named
 from .meta import Base
@@ -223,28 +229,35 @@ class Item(Base):
             item_holds.c.held_at > now - HOLD_DURATION,
         )
 
+    def _session(self) -> Session:
+        """The session this item lives in; holds are rows, so it needs one."""
+        session = object_session(self)
+        assert session is not None, "item is not attached to a session"
+        return session
+
     def is_held_by(self, user, now: datetime.datetime | None = None) -> bool:
         """Whether `user` has this item on hold right now."""
-        session = object_session(self)
         return bool(
-            session.execute(
+            self._session()
+            .execute(
                 select(self.held_by(user, now))
                 .where(Item.id == self.id)
                 .select_from(Item)
-            ).scalar()
+            )
+            .scalar()
         )
 
     def hold(self, user, now: datetime.datetime | None = None) -> None:
         """Put the item on `user`'s hold list, (re)starting the hour."""
         now = now or datetime.datetime.now(datetime.UTC)
         self.release(user)
-        object_session(self).execute(
+        self._session().execute(
             item_holds.insert().values(item_id=self.id, user_id=user.id, held_at=now)
         )
 
     def release(self, user) -> None:
         """Take the item off `user`'s hold list."""
-        object_session(self).execute(
+        self._session().execute(
             item_holds.delete().where(
                 item_holds.c.item_id == self.id, item_holds.c.user_id == user.id
             )
