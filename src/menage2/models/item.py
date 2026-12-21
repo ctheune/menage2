@@ -219,12 +219,18 @@ class Item(Base):
     tags = NameSet("tag_links", tag_named)
     assignees = NameSet("assignee_links", principal_named)
 
-    @classmethod
-    def held_by(cls, user, now: datetime.datetime | None = None):
-        """SQL clause: `user` holds the item and the hold has not lapsed."""
+    @staticmethod
+    def held_by(user, now: datetime.datetime | None = None):
+        """SQL clause: `user` holds the item and the hold has not lapsed.
+
+        Always correlates on `items.id`, never a subtype's own `id` column:
+        `Todo.id` is `todos.id`, and a clause naming that inside a query
+        that only selects from `items` would not correlate at all -- it
+        would ask whether the user holds *any* todo.
+        """
         now = now or datetime.datetime.now(datetime.UTC)
         return exists().where(
-            item_holds.c.item_id == cls.id,
+            item_holds.c.item_id == Item.id,
             item_holds.c.user_id == user.id,
             item_holds.c.held_at > now - HOLD_DURATION,
         )
@@ -240,7 +246,7 @@ class Item(Base):
         return bool(
             self._session()
             .execute(
-                select(self.held_by(user, now))
+                select(Item.held_by(user, now))
                 .where(Item.id == self.id)
                 .select_from(Item)
             )
