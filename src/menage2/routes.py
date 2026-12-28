@@ -74,6 +74,7 @@ def includeme(config):
     config.add_route("add_recipe", "/recipe")
     config.add_route("edit_recipe", "/recipe/{id}/edit")
     config.add_route("recipe_steps", "/recipe/{id}/steps")
+    config.add_route("recipe_to_shopping_list", "/recipe/{id}/shoppinglist")
 
     config.add_route("list_weeks", "/weeks")
     config.add_route("add_week", "/week/new")

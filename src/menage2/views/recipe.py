@@ -4,7 +4,7 @@ import uuid
 import markdown
 import peppercorn
 import sqlalchemy.orm
-from pyramid.httpexceptions import HTTPSeeOther
+from pyramid.httpexceptions import HTTPNotFound, HTTPSeeOther
 from pyramid.view import view_config
 
 from menage2.models import (
@@ -58,6 +58,23 @@ def list_recipes(request):
         )
     )
     return {"recipes": recipes.all()}
+
+
+@view_config(
+    route_name="recipe_to_shopping_list",
+    request_method="POST",
+    renderer="menage2:templates/_recipe_shopping_button.pt",
+)
+def recipe_to_shopping_list(request):
+    from menage2.views.planner import add_to_shopping_list
+
+    recipe = request.dbsession.get(Recipe, int(request.matchdict["id"]))
+    if recipe is None:
+        raise HTTPNotFound()
+    add_to_shopping_list(request, [recipe])
+    if not request.headers.get("HX-Request"):
+        return HTTPSeeOther(request.route_url("list_recipes"))
+    return {"recipe": recipe, "added": True}
 
 
 @view_config(

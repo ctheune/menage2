@@ -36,6 +36,10 @@
               </p>
             </a>
           </div>
+          <div class="card-footer bg-transparent border-0 text-end">
+            <tal:button tal:define="added False"
+                metal:use-macro="load: _recipe_shopping_button.pt"/>
+          </div>
         </div>
       </div>
     </div>

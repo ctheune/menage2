@@ -535,3 +535,43 @@ def test_a_recipe_cooked_twice_wants_twice_as_much(app_request, dbsession):
 
     assert list(todos) == ["Mehl (1000 g)"]
     assert todos["Mehl (1000 g)"].note == "für: Brot"
+
+
+def test_recipe_list_offers_each_recipe_for_the_shopping_list(
+    authenticated_testapp, dbsession
+):
+    _week, recipe = _make_week_with_recipe(dbsession)
+
+    res = authenticated_testapp.get("/recipes", status=200)
+    assert f'hx-post="http://example.com/recipe/{recipe.id}/shoppinglist"' in res.text
+
+
+def test_a_single_recipe_goes_on_the_shopping_list(authenticated_testapp, dbsession):
+    _week, recipe = _make_week_with_recipe(dbsession)
+
+    res = authenticated_testapp.post(
+        f"/recipe/{recipe.id}/shoppinglist",
+        headers={"HX-Request": "true"},
+        status=200,
+    )
+    # The button swaps itself for a confirmation, and the page stays put.
+    assert "Auf der Einkaufsliste" in res.text
+    assert "HX-Redirect" not in res.headers
+
+    by_text = {t.text: t for t in dbsession.query(Todo).all()}
+    assert set(by_text) == {"Tomaten (500 g)", "Salz"}
+    assert by_text["Tomaten (500 g)"].note == "für: Tomatensalat"
+    assert "einkaufen:supermarkt:obst-u-gemuese" in by_text["Tomaten (500 g)"].tags
+
+
+def test_a_single_recipe_without_htmx_returns_to_the_recipes(
+    authenticated_testapp, dbsession
+):
+    _week, recipe = _make_week_with_recipe(dbsession)
+
+    res = authenticated_testapp.post(f"/recipe/{recipe.id}/shoppinglist", status=303)
+    assert res.location.endswith("/recipes")
+
+
+def test_an_unknown_recipe_cannot_go_on_the_shopping_list(authenticated_testapp):
+    authenticated_testapp.post("/recipe/999999/shoppinglist", status=404)

@@ -1,0 +1,8 @@
+<button type="button"
+    class="btn btn-sm ${'btn-success' if added else 'btn-outline-secondary'}"
+    title="Zutaten auf die Einkaufsliste"
+    hx-post="${request.route_url('recipe_to_shopping_list', id=recipe.id)}"
+    hx-swap="outerHTML">
+  <i class="bi ${'bi-cart-check' if added else 'bi-cart-plus'}"></i>
+  ${'Auf der Einkaufsliste' if added else 'Einkaufsliste'}
+</button>
