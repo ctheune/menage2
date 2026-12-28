@@ -202,8 +202,7 @@ class _Amount:
         return " + ".join(" ".join(filter(None, [p, self.unit])) for p in parts)
 
 
-@view_config(route_name="send_to_shopping_list", request_method="POST")
-def send_to_shopping_list(request):
+def add_to_shopping_list(request, recipes) -> None:
     """One shopping item per ingredient and unit, whatever the recipes said.
 
     Three recipes that each want "Salz" with no amount are one "Salz", for
@@ -213,21 +212,12 @@ def send_to_shopping_list(request):
     from menage2.models.item import TodoStatus
     from menage2.models.todo import Todo
 
-    week = (
-        request.dbsession.query(models.Week)
-        .options(joinedload(models.Week.days))
-        .filter(models.Week.id == request.matchdict["id"])
-        .one()
-    )
-
     # (ingredient, unit) -> recipe title -> how much that recipe wants
     wanted: dict[tuple, dict[str, _Amount]] = {}
 
-    for day in week.days:
-        if not day.dinner or day.exclude_from_shopping:
-            continue
-        recipe_title = day.dinner.title
-        for usage in day.dinner.ingredients:
+    for recipe in recipes:
+        recipe_title = recipe.title
+        for usage in recipe.ingredients:
             unit = usage.unit or ""
             by_recipe = wanted.setdefault((usage.ingredient, unit), {})
             by_recipe.setdefault(recipe_title, _Amount(unit)).add(usage)
@@ -270,6 +260,24 @@ def send_to_shopping_list(request):
                 created_at=now,
             )
         )
+
+
+@view_config(route_name="send_to_shopping_list", request_method="POST")
+def send_to_shopping_list(request):
+    week = (
+        request.dbsession.query(models.Week)
+        .options(joinedload(models.Week.days))
+        .filter(models.Week.id == request.matchdict["id"])
+        .one()
+    )
+    add_to_shopping_list(
+        request,
+        [
+            day.dinner
+            for day in week.days
+            if day.dinner and not day.exclude_from_shopping
+        ],
+    )
 
     todos_url = request.route_url("list_todos")
     if request.headers.get("HX-Request"):
